@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-midnight: #080808;
+  --color-obsidian: #111111;
+  --color-gold: #efaf32;
+  --color-champagne: #f5d99b;
+  --color-ivory: #fff7e9;
+  --color-burgundy: #710c24;
+  --color-orange: #f36b19;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-script: "Great Vibes", cursive;
+}
+
+:root {
+  --bg-midnight: #080808;
+  --gold-luxury: #efaf32;
+  --gold-champagne: #f5d99b;
+  --ivory-warm: #fff7e9;
+  --burgundy-deep: #710c24;
+  --orange-elegant: #f36b19;
+}
+
+html {
+  background-color: #080808;
+  color: #fff7e9;
+  font-family: "Manrope", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+
+body {
+  background-color: #080808;
+  color: #fff7e9;
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: #efaf32;
+  color: #080808;
+}
+
+/* Custom hairline scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080808;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(239, 175, 50, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #efaf32;
+}
+
+/* Subtle gold rule hairlines */
+.gold-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(239, 175, 50, 0.75) 50%,
+    transparent 100%
+  );
+}
+
+/* Editorial perspective card */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Respect reduced motion globally */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
