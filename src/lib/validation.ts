@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BRAND } from "@/data/brand";
 
 export const EVENT_TYPES = [
   "Wedding Celebration",
@@ -76,3 +77,33 @@ export const enquirySchema = z.object({
 });
 
 export type EnquiryPayload = z.infer<typeof enquirySchema>;
+
+export function buildEnquiryDispatchLinks(
+  data: EnquiryPayload,
+  referenceId?: string
+): { whatsappHref: string; mailtoHref: string } {
+  const header = referenceId
+    ? `Hello Tradesilo! New Event Enquiry (${referenceId})`
+    : "Hello Tradesilo! New Event Enquiry";
+
+  const summary = [
+    header,
+    `Name: ${data.fullName}`,
+    `Phone: ${data.phone}`,
+    `Email: ${data.email}`,
+    `Event: ${data.eventType}`,
+    `Date: ${data.eventDate}`,
+    `Location: ${data.eventLocation}`,
+    `Services: ${data.servicesRequired.join(", ")}`,
+    data.additionalRequirements ? `Notes: ${data.additionalRequirements}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const subjectPrefix = referenceId ? `[Enquiry ${referenceId}]` : "[Enquiry]";
+
+  return {
+    whatsappHref: `https://wa.me/${BRAND.phones[0].wa}?text=${encodeURIComponent(summary)}`,
+    mailtoHref: `mailto:${BRAND.email}?subject=${encodeURIComponent(`${subjectPrefix} ${data.eventType} - ${data.fullName}`)}&body=${encodeURIComponent(summary)}`,
+  };
+}

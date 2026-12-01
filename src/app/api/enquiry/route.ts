@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
-import { enquirySchema, type EnquiryPayload } from "@/lib/validation";
+import {
+  buildEnquiryDispatchLinks,
+  enquirySchema,
+  type EnquiryPayload,
+} from "@/lib/validation";
 import { BRAND } from "@/data/brand";
 
 interface StoredEnquiry extends EnquiryPayload {
@@ -74,22 +79,40 @@ function formatHtmlEmail(refId: string, data: EnquiryPayload): string {
   `;
 }
 
-async function persistEnquiry(entry: StoredEnquiry): Promise<void> {
-  const dataDir = path.join(process.cwd(), "data");
-  const filePath = path.join(dataDir, "enquiries.json");
-  await fs.mkdir(dataDir, { recursive: true });
-
-  let existing: StoredEnquiry[] = [];
-  try {
-    const raw = await fs.readFile(filePath, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) existing = parsed;
-  } catch {
-    existing = [];
+function getEnquiryStorePaths(): string[] {
+  const tmpFile = path.join(os.tmpdir(), "tradesilo-enquiries.json");
+  const isServerless = Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NETLIFY
+  );
+  if (isServerless) {
+    return [tmpFile];
   }
+  return [path.join(process.cwd(), "data", "enquiries.json"), tmpFile];
+}
 
-  existing.unshift(entry);
-  await fs.writeFile(filePath, JSON.stringify(existing, null, 2), "utf-8");
+async function persistEnquiry(entry: StoredEnquiry): Promise<void> {
+  // Best-effort persistence: try local ledger first, then writable tmpdir on serverless hosts.
+  for (const filePath of getEnquiryStorePaths()) {
+    try {
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      let existing: StoredEnquiry[] = [];
+      try {
+        const raw = await fs.readFile(filePath, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) existing = parsed;
+      } catch {
+        existing = [];
+      }
+
+      existing.unshift(entry);
+      await fs.writeFile(filePath, JSON.stringify(existing, null, 2), "utf-8");
+      return;
+    } catch {
+      // Try next writable storage location; never fail enquiry handling on read-only disks.
+    }
+  }
 }
 
 async function dispatchEmailIfConfigured(
@@ -199,6 +222,10 @@ export async function POST(req: NextRequest) {
 
   const data = parsed.data;
   const referenceId = buildReferenceId();
+  const { whatsappHref, mailtoHref } = buildEnquiryDispatchLinks(
+    data,
+    referenceId
+  );
 
   try {
     const delivery = await dispatchEmailIfConfigured(referenceId, data);
@@ -213,24 +240,16 @@ export async function POST(req: NextRequest) {
 
     await persistEnquiry(record);
 
-    const whatsappSummary = [
-      `Hello Tradesilo! New Event Enquiry (${referenceId})`,
-      `Name: ${data.fullName}`,
-      `Phone: ${data.phone}`,
-      `Email: ${data.email}`,
-      `Event: ${data.eventType}`,
-      `Date: ${data.eventDate}`,
-      `Location: ${data.eventLocation}`,
-      `Services: ${data.servicesRequired.join(", ")}`,
-      data.additionalRequirements
-        ? `Notes: ${data.additionalRequirements}`
-        : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const whatsappHref = `https://wa.me/${BRAND.phones[0].wa}?text=${encodeURIComponent(whatsappSummary)}`;
-    const mailtoHref = `mailto:${BRAND.email}?subject=${encodeURIComponent(`[Enquiry ${referenceId}] ${data.eventType} - ${data.fullName}`)}&body=${encodeURIComponent(whatsappSummary)}`;
+    console.info(
+      "[TRADESILO ENQUIRY]",
+      JSON.stringify({
+        referenceId,
+        eventType: data.eventType,
+        eventDate: data.eventDate,
+        channel: delivery.channel,
+        emailDispatched: delivery.emailDispatched,
+      })
+    );
 
     return NextResponse.json(
       {
@@ -241,18 +260,21 @@ export async function POST(req: NextRequest) {
         whatsappHref,
         mailtoHref,
         message: delivery.emailDispatched
-          ? `Thank you, ${data.fullName}. Your enquiry (${referenceId}) has been sent directly to Tradesilo Event Planners.`
-          : `Your enquiry (${referenceId}) has been recorded on our booking server. Automated SMTP/Resend email delivery is not configured in environment variables yet—use the direct WhatsApp or Email dispatch button below for instant delivery to our planners.`,
+          ? `Thank you, ${data.fullName}! Your enquiry (${referenceId}) has been sent directly to Tradesilo Event Planners.`
+          : `Thank you, ${data.fullName}! Your enquiry (${referenceId}) is ready. Tap "Send via WhatsApp Now" or "Open Email Draft" below to deliver all your event details straight to our planners.`,
       },
       { status: 201 }
     );
   } catch (err) {
-    const errorMessage =
-      err instanceof Error ? err.message : "Failed to dispatch enquiry.";
+    console.error("[TRADESILO ENQUIRY DISPATCH ERROR]", err);
     return NextResponse.json(
       {
         ok: false,
-        message: `We could not deliver your enquiry through the mail service (${errorMessage}). Please contact us directly via WhatsApp or phone.`,
+        referenceId,
+        whatsappHref,
+        mailtoHref,
+        message:
+          "Automated email delivery is temporarily unavailable. Please tap WhatsApp or Email below to send your completed enquiry immediately.",
       },
       { status: 502 }
     );

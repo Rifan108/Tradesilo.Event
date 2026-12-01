@@ -16,6 +16,7 @@ import { BRAND } from "@/data/brand";
 import {
   EVENT_TYPES,
   SERVICE_OPTIONS,
+  buildEnquiryDispatchLinks,
   enquirySchema,
 } from "@/lib/validation";
 import { setupSectionReveals } from "@/lib/reveal";
@@ -134,11 +135,17 @@ export function ContactSection({
 
       if (!response.ok) {
         if (json.fieldErrors) setFieldErrors(json.fieldErrors);
+        const fallbackLinks = !json.fieldErrors
+          ? buildEnquiryDispatchLinks(parsed.data, json.referenceId)
+          : null;
         setSubmitResult({
           ok: false,
+          referenceId: json.referenceId,
+          whatsappHref: json.whatsappHref || fallbackLinks?.whatsappHref,
+          mailtoHref: json.mailtoHref || fallbackLinks?.mailtoHref,
           message:
             json.message ||
-            "Unable to process your enquiry right now. Please try WhatsApp or call us directly.",
+            "Unable to process your enquiry right now. Please tap WhatsApp or Email below to send your details directly.",
         });
         return;
       }
@@ -151,10 +158,13 @@ export function ContactSection({
       setEventLocation("");
       setAdditionalRequirements("");
     } catch {
+      const fallbackLinks = buildEnquiryDispatchLinks(parsed.data);
       setSubmitResult({
         ok: false,
+        whatsappHref: fallbackLinks.whatsappHref,
+        mailtoHref: fallbackLinks.mailtoHref,
         message:
-          "Network error while contacting the booking server. Please call or WhatsApp our team directly.",
+          "Network error while contacting the booking server. Tap WhatsApp or Email below to send your completed enquiry immediately.",
       });
     } finally {
       setSubmitting(false);
@@ -549,9 +559,8 @@ export function ContactSection({
                     )}
                     <div className="space-y-3">
                       <p className="leading-relaxed">{submitResult.message}</p>
-                      {submitResult.ok &&
-                        (submitResult.whatsappHref ||
-                          submitResult.mailtoHref) && (
+                      {(submitResult.whatsappHref ||
+                        submitResult.mailtoHref) && (
                           <div className="flex flex-wrap gap-2.5">
                             {submitResult.whatsappHref && (
                               <a
