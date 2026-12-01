@@ -52,7 +52,12 @@ export const enquirySchema = z.object({
   email: z
     .string()
     .trim()
-    .email("Please enter a valid email address."),
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Please enter a valid email address."
+    )
+    .optional()
+    .default(""),
   eventType: z
     .string()
     .trim()
@@ -90,7 +95,7 @@ export function buildEnquiryDispatchLinks(
     header,
     `Name: ${data.fullName}`,
     `Phone: ${data.phone}`,
-    `Email: ${data.email}`,
+    data.email ? `Email: ${data.email}` : null,
     `Event: ${data.eventType}`,
     `Date: ${data.eventDate}`,
     `Location: ${data.eventLocation}`,

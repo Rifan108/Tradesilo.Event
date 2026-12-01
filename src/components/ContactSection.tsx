@@ -5,7 +5,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Instagram,
-  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -30,11 +29,8 @@ interface ContactSectionProps {
 
 interface SubmitResult {
   ok: boolean;
-  referenceId?: string;
-  emailDispatched?: boolean;
   message: string;
   whatsappHref?: string;
-  mailtoHref?: string;
 }
 
 export function ContactSection({
@@ -56,7 +52,6 @@ export function ContactSection({
   const [additionalRequirements, setAdditionalRequirements] = useState("");
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
 
   useEffect(() => {
@@ -93,7 +88,7 @@ export function ContactSection({
     fullNameRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitResult(null);
 
@@ -116,58 +111,33 @@ export function ContactSection({
         if (!errors[key]) errors[key] = issue.message;
       }
       setFieldErrors(errors);
+      setSubmitResult({
+        ok: false,
+        message:
+          "Please complete the highlighted required fields above to send your enquiry on WhatsApp.",
+      });
       return;
     }
 
     setFieldErrors({});
-    setSubmitting(true);
+    const { whatsappHref } = buildEnquiryDispatchLinks(parsed.data);
 
-    try {
-      const response = await fetch("/api/enquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
-      });
+    setSubmitResult({
+      ok: true,
+      whatsappHref,
+      message: `Thank you, ${parsed.data.fullName}! Your enquiry is prepared for WhatsApp. Tap the button below if WhatsApp does not open automatically.`,
+    });
 
-      const json = (await response.json()) as SubmitResult & {
-        fieldErrors?: Record<string, string>;
-      };
+    setFullName("");
+    setPhone("");
+    setEmail("");
+    setEventDate("");
+    setEventLocation("");
+    setAdditionalRequirements("");
 
-      if (!response.ok) {
-        if (json.fieldErrors) setFieldErrors(json.fieldErrors);
-        const fallbackLinks = !json.fieldErrors
-          ? buildEnquiryDispatchLinks(parsed.data, json.referenceId)
-          : null;
-        setSubmitResult({
-          ok: false,
-          referenceId: json.referenceId,
-          whatsappHref: json.whatsappHref || fallbackLinks?.whatsappHref,
-          mailtoHref: json.mailtoHref || fallbackLinks?.mailtoHref,
-          message:
-            json.message ||
-            "Unable to process your enquiry right now. Please tap WhatsApp or Email below to send your details directly.",
-        });
-        return;
-      }
-
-      setSubmitResult(json);
-      setFullName("");
-      setPhone("");
-      setEmail("");
-      setEventDate("");
-      setEventLocation("");
-      setAdditionalRequirements("");
-    } catch {
-      const fallbackLinks = buildEnquiryDispatchLinks(parsed.data);
-      setSubmitResult({
-        ok: false,
-        whatsappHref: fallbackLinks.whatsappHref,
-        mailtoHref: fallbackLinks.mailtoHref,
-        message:
-          "Network error while contacting the booking server. Tap WhatsApp or Email below to send your completed enquiry immediately.",
-      });
-    } finally {
-      setSubmitting(false);
+    const popup = window.open(whatsappHref, "_blank", "noopener,noreferrer");
+    if (!popup) {
+      window.location.assign(whatsappHref);
     }
   };
 
@@ -392,13 +362,12 @@ export function ContactSection({
                     htmlFor="email"
                     className="block text-[11px] font-semibold tracking-[0.18em] text-champagne uppercase"
                   >
-                    Email Address *
+                    Email Address (Optional)
                   </label>
                   <input
                     id="email"
                     name="email"
                     type="email"
-                    required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -559,31 +528,19 @@ export function ContactSection({
                     )}
                     <div className="space-y-3">
                       <p className="leading-relaxed">{submitResult.message}</p>
-                      {(submitResult.whatsappHref ||
-                        submitResult.mailtoHref) && (
-                          <div className="flex flex-wrap gap-2.5">
-                            {submitResult.whatsappHref && (
-                              <a
-                                href={submitResult.whatsappHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-full bg-gold px-4 py-2 text-[11px] font-bold tracking-[0.14em] text-midnight uppercase hover:bg-champagne"
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                                <span>Send via WhatsApp Now</span>
-                              </a>
-                            )}
-                            {submitResult.mailtoHref && (
-                              <a
-                                href={submitResult.mailtoHref}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 px-4 py-2 text-[11px] font-semibold tracking-[0.14em] text-champagne uppercase hover:bg-gold/15"
-                              >
-                                <Mail className="h-3.5 w-3.5" />
-                                <span>Open Email Draft</span>
-                              </a>
-                            )}
-                          </div>
-                        )}
+                      {submitResult.whatsappHref && (
+                        <div className="flex flex-wrap gap-2.5">
+                          <a
+                            href={submitResult.whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-gold px-4 py-2 text-[11px] font-bold tracking-[0.14em] text-midnight uppercase hover:bg-champagne"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>Open WhatsApp Chat</span>
+                          </a>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -592,21 +549,11 @@ export function ContactSection({
               <div className="mt-8">
                 <MagneticButton
                   type="submit"
-                  disabled={submitting}
-                  cursorLabel="SEND"
-                  className="w-full rounded-full bg-gold px-8 py-4 text-xs font-bold tracking-[0.2em] text-midnight uppercase shadow-[0_12px_32px_rgba(239,175,50,0.25)] hover:bg-champagne disabled:cursor-not-allowed disabled:opacity-70"
+                  cursorLabel="WHATSAPP"
+                  className="w-full rounded-full bg-gold px-8 py-4 text-xs font-bold tracking-[0.2em] text-midnight uppercase shadow-[0_12px_32px_rgba(239,175,50,0.25)] hover:bg-champagne"
                 >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      <span>Submitting Enquiry...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="mr-2 h-4 w-4" />
-                      <span>SUBMIT EVENT ENQUIRY</span>
-                    </>
-                  )}
+                  <MessageCircle className="mr-2 h-4 w-4" />
+                  <span>SEND ENQUIRY ON WHATSAPP</span>
                 </MagneticButton>
               </div>
             </form>
